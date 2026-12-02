@@ -59,6 +59,12 @@ namespace RyoEngine {
         }
 
         DirectX::ScratchImage mipImages = instance->LoadTexture(filePath, isSRGB);
+        // 読めなかったときは止めずに white1x1 を使う。同じパスで何度もログが出ないように覚えておく
+        if (mipImages.GetImageCount() == 0) {
+            Logger::LogError("[TextureManager] 画像を読めなかったので、white1x1 を使います: パス{}\n", filePath);
+            instance->filePathMap_[cacheKey] = instance->whiteTex_;
+            return instance->whiteTex_;
+        }
         auto resource = instance->CreateTextureResource(mipImages.GetMetadata(), isSRGB);
         auto intermediate = instance->UploadTextureData(resource, mipImages, DirectXCommon::GetCommandList());
         instance->intermediateResources_.push_back(intermediate);
@@ -181,7 +187,10 @@ namespace RyoEngine {
         // 色のテクスチャはsRGBとして、法線マップなどのデータはファイル内のsRGB指定を無視してリニアのまま読む
         const DirectX::WIC_FLAGS wicFlags = isSRGB ? DirectX::WIC_FLAGS_FORCE_SRGB : DirectX::WIC_FLAGS_IGNORE_SRGB;
         HRESULT hr = DirectX::LoadFromWICFile(filePathW.c_str(), wicFlags, nullptr, image);
-        assert(SUCCEEDED(hr));
+        // 読めなかったら空のまま返して、Loadで white1x1 に差し替える
+        if (FAILED(hr)) {
+            return DirectX::ScratchImage{};
+        }
 
         return GenerateMipChain(std::move(image), isSRGB, filePath);
     }
